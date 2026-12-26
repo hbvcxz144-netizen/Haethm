@@ -509,9 +509,58 @@ task.wait(0.3)
 end
 end)
 end
-makeEye(0.30, 0.62, 118)
-makeEye(0.70, 0.62, 118)
-makeEye(0.50, 0.30, 76)
+local EYE_URL = "https://raw.githubusercontent.com/hbvcxz144-netizen/Haethm/main/Metham_eye_pack.txt"
+local EYE_N = 76
+task.spawn(function()
+local function ef(i) return string.format("eye_%03d.jpg", i) end
+if not (writefile and isfile and gca) then return end
+if not exists(ef(EYE_N)) then
+local okd, txt = pcall(function() return game:HttpGet(EYE_URL) end)
+if not (okd and type(txt) == "string" and #txt > 500) then return end
+for line in txt:gmatch("[^\r\n]+") do
+local name, b = line:match("^([%w_%.]+)|([%w%+/=]+)$")
+if name then pcall(writefile, name, b64decode(b)) end
+end
+end
+if not exists(ef(EYE_N)) then return end
+local ea = {}
+for i = 1, EYE_N do
+local ok, a = pcall(gca, ef(i))
+if not ok then return end
+ea[i] = a
+end
+local spots = {{0.527, 0.152, 62, 1}, {0.668, 0.12, 72, 20}, {0.828, 0.478, 132, 40}, {0.363, 0.778, 66, 60}}
+local labs = {}
+for k, sp in ipairs(spots) do
+local l = IN("ImageLabel")
+l.Name = "Sharingan"
+l.AnchorPoint = Vector2.new(0.5, 0.5)
+l.Position = UDim2.fromScale(sp[1], sp[2])
+l.Size = UO(sp[3], sp[3])
+l.BackgroundColor3 = CR(0, 0, 0)
+l.BorderSizePixel = 0
+l.Image = ea[sp[4]]
+l.ScaleType = Enum.ScaleType.Crop
+l.ZIndex = 0
+l.Parent = eyes
+corner(l, sp[3] / 2)
+local st = IN("UIStroke")
+st.Color = WHITE
+st.Thickness = 2
+st.Parent = l
+labs[k] = {l, sp[4]}
+end
+pcall(function() game:GetService("ContentProvider"):PreloadAsync(ea) end)
+while main.Parent do
+if main.Visible and eyes.Visible then
+for _, e in ipairs(labs) do
+e[2] = e[2] % EYE_N + 1
+e[1].Image = ea[e[2]]
+end
+end
+task.wait(0.1)
+end
+end)
 local info = IN("Frame")
 info.Size = UN(1, 0, 0, 26)
 info.BackgroundColor3 = CR(20, 20, 20)
