@@ -1,0 +1,1750 @@
+local UN = UDim2.new
+local CR = Color3.fromRGB
+local UO = UDim2.fromOffset
+local IN = Instance.new
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local SoundService = game:GetService("SoundService")
+local HttpService = game:GetService("HttpService")
+local LP = Players.LocalPlayer
+local CLEAR_EVERY = 60
+local PING_EVERY = 40
+local ACTIVE_TIMEOUT = 100
+local MAX_BYTES = 44
+local FIREBASE_URL = "https://tofan-921b2-default-rtdb.firebaseio.com"
+local ASSETS_URL = "https://raw.githubusercontent.com/hbvcxz144-netizen/Haethm/main/Metham_intro7_pack.txt"
+local STICKERS_URL = "https://raw.githubusercontent.com/hbvcxz144-netizen/Haethm/main/Metham_stickers2.txt"
+local SONGS = {
+{"علي تحني~مصري", 124123680327164},
+{"سب~وكر العصفور", 94943308357738},
+{"انشوده", 8093760774721},
+{"مدري", 129025981942810},
+{"فونك روسي", 114339730158889},
+{"مدري ", 112632165384502},
+{"انشوده ", 128146983730820},
+{"اغنيه عراقيه ردح", 99988554071618},
+}
+local WHITE = Color3.new(1, 1, 1)
+local BLACK = Color3.new(0, 0, 0)
+local function getParent()
+local ok, ui = pcall(function() return gethui and gethui() end)
+if ok and ui then return ui end
+local ok2, core = pcall(function() return game:GetService("CoreGui") end)
+if ok2 and core then return core end
+return LP:WaitForChild("PlayerGui")
+end
+local old = getParent():FindFirstChild("MethamGui")
+if old then old:Destroy() end
+local gui = IN("ScreenGui")
+gui.Name = "MethamGui"
+gui.ResetOnSpawn = false
+gui.IgnoreGuiInset = true
+gui.DisplayOrder = 999999
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+gui.Parent = getParent()
+local function corner(o, r)
+local c = IN("UICorner")
+c.CornerRadius = UDim.new(0, r or 8)
+c.Parent = o
+return c
+end
+local function label(parent, text, size, color, bold)
+local l = IN("TextLabel")
+l.BackgroundTransparency = 1
+l.Text = text
+l.TextSize = size or 14
+l.TextColor3 = color or WHITE
+l.Font = bold and Enum.Font.GothamBold or Enum.Font.Gotham
+l.TextWrapped = true
+l.Parent = parent
+return l
+end
+local animated = {}
+local function animate(parent, seq, speed)
+local g = IN("UIGradient")
+g.Color = seq
+g.Parent = parent
+table.insert(animated, {g = g, speed = speed or 90})
+return g
+end
+local SEQ_BW = ColorSequence.new({
+ColorSequenceKeypoint.new(0, CR(255, 255, 255)),
+ColorSequenceKeypoint.new(0.25, CR(30, 30, 30)),
+ColorSequenceKeypoint.new(0.5, CR(255, 255, 255)),
+ColorSequenceKeypoint.new(0.75, CR(30, 30, 30)),
+ColorSequenceKeypoint.new(1, CR(255, 255, 255)),
+})
+local SEQ_TEXT = SEQ_BW
+local colorsOn = true
+local eyeOn = true
+local eyeFrame
+local hb = RunService.Heartbeat:Connect(function(dt)
+if not colorsOn then return end
+for _, a in ipairs(animated) do
+if a.g.Parent then
+a.g.Rotation = (a.g.Rotation + a.speed * dt) % 360
+end
+end
+end)
+local loading = IN("Frame")
+loading.Size = UDim2.fromScale(1, 1)
+loading.BackgroundColor3 = BLACK
+loading.BorderSizePixel = 0
+loading.ZIndex = 100
+loading.Parent = gui
+local skipped = false
+local skipBtn = IN("TextButton")
+skipBtn.AnchorPoint = Vector2.new(1, 1)
+skipBtn.Position = UN(1, -14, 1, -14)
+skipBtn.Size = UO(70, 30)
+skipBtn.BackgroundColor3 = BLACK
+skipBtn.BackgroundTransparency = 0.3
+skipBtn.Text = "تخطي"
+skipBtn.TextSize = 14
+skipBtn.Font = Enum.Font.GothamBold
+skipBtn.TextColor3 = WHITE
+skipBtn.ZIndex = 110
+skipBtn.Parent = loading
+corner(skipBtn, 8)
+local skipStroke = IN("UIStroke")
+skipStroke.Color = WHITE
+skipStroke.Thickness = 1
+skipStroke.Parent = skipBtn
+skipBtn.MouseButton1Click:Connect(function() skipped = true end)
+local FRAMES, FPS = 168, 24
+local gca = getcustomasset or get_custom_asset or getsynasset
+local function b64decode(s)
+local map = {}
+local alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+for i = 1, #alphabet do map[alphabet:byte(i)] = i - 1 end
+local out, buf = {}, {}
+for i = 1, #s - 3, 4 do
+local a, b, c, d = s:byte(i, i + 3)
+local v = map[a] * 262144 + map[b] * 4096 + (map[c] or 0) * 64 + (map[d] or 0)
+buf[#buf + 1] = string.char(math.floor(v / 65536), math.floor(v / 256) % 256, v % 256)
+if #buf >= 4000 then out[#out + 1] = table.concat(buf) buf = {} end
+if i % 80000 == 1 then task.wait() end
+end
+out[#out + 1] = table.concat(buf)
+local res = table.concat(out)
+local pad = s:sub(-2) == "==" and 2 or (s:sub(-1) == "=" and 1 or 0)
+return res:sub(1, #res - pad)
+end
+local MID_FILES = {}
+for i = 1, FRAMES do MID_FILES[#MID_FILES + 1] = string.format("mc7_f_%03d.jpg", i) end
+MID_FILES[#MID_FILES + 1] = "mc7_intro.ogg"
+local function exists(n)
+local ok, e = pcall(isfile, n)
+return ok and e
+end
+local function allExist(names)
+for _, n in ipairs(names) do
+if not exists(n) then return false end
+end
+return true
+end
+local function playIntro()
+local lack = {}
+if not isfile then lack[#lack + 1] = "isfile" end
+if not writefile then lack[#lack + 1] = "writefile" end
+if not gca then lack[#lack + 1] = "getcustomasset" end
+if #lack > 0 then return false, "المنفذ ما يدعم: " .. table.concat(lack, " , ") end
+local framePat, audioName = "mc7_f_%03d.jpg", "mc7_intro.ogg"
+if ASSETS_URL ~= "" and writefile and not allExist(MID_FILES) then
+local st = label(loading, "جاري تحميل المقدمة (أول مرة بس)...", 16, WHITE, true)
+st.AnchorPoint = Vector2.new(0.5, 0.5)
+st.Position = UDim2.fromScale(0.5, 0.5)
+st.Size = UO(420, 30)
+st.ZIndex = 101
+local okd, txt = pcall(function() return game:HttpGet(ASSETS_URL) end)
+if okd and type(txt) == "string" and #txt > 1000 then
+local total = 0
+for _ in txt:gmatch("[^\r\n]+") do total = total + 1 end
+local n = 0
+for line in txt:gmatch("[^\r\n]+") do
+if skipped then break end
+local name, b = line:match("^([%w_%.]+)|([%w%+/=]+)$")
+if name then pcall(function() writefile(name, b64decode(b)) end) end
+n = n + 1
+st.Text = "جاري تحميل المقدمة (أول مرة بس، ممكن تاخذ دقيقة)... " .. n .. "/" .. total
+task.wait()
+end
+end
+st:Destroy()
+end
+if not (exists(string.format(framePat, 1)) and exists(string.format(framePat, FRAMES)) and exists(audioName)) then
+return false, "ملفات المقدمة ناقصة، حط رابط ASSETS_URL"
+end
+local holder, snd
+local ok, perr = pcall(function()
+holder = IN("Frame")
+holder.AnchorPoint = Vector2.new(0.5, 0.5)
+holder.Position = UDim2.fromScale(0.5, 0.5)
+holder.Size = UDim2.fromScale(1, 1)
+holder.BackgroundTransparency = 1
+holder.ZIndex = 101
+local ar = IN("UIAspectRatioConstraint")
+ar.AspectRatio = 640 / 308
+ar.AspectType = Enum.AspectType.FitWithinMaxSize
+ar.DominantAxis = Enum.DominantAxis.Height
+ar.Parent = holder
+holder.Parent = loading
+local labels = {}
+local AHEAD = 36
+local function mk(i)
+if i > FRAMES or labels[i] then return end
+local l = IN("ImageLabel")
+l.BackgroundTransparency = 1
+l.BorderSizePixel = 0
+l.Size = UDim2.fromScale(1, 1)
+l.ImageTransparency = 0
+l.ZIndex = FRAMES - i + 1
+l.Image = gca(string.format(framePat, i))
+l.Parent = holder
+labels[i] = l
+end
+for i = 1, AHEAD do mk(i) end
+snd = IN("Sound")
+snd.Name = "MethamIntroSound"
+snd.SoundId = gca(audioName)
+snd.Volume = 1
+snd.Parent = gui
+local t = os.clock()
+while os.clock() - t < 8 and not skipped do
+if labels[1].IsLoaded and labels[AHEAD].IsLoaded and snd.IsLoaded then break end
+task.wait(0.1)
+end
+if not labels[1].IsLoaded then
+warn("[ميثم] IsLoaded=false للصور، نكمل على أي حال")
+end
+snd:Play()
+local t0 = os.clock()
+local cur = 1
+while not skipped do
+local el = os.clock() - t0
+local idx = math.floor(el * FPS) + 1
+if idx > FRAMES then break end
+local left = FRAMES / FPS - el
+if left < 0.6 then snd.Volume = math.max(left / 0.6, 0) end
+if idx ~= cur then
+for k = cur, idx - 1 do
+if labels[k] then labels[k].ZIndex = 0 end
+if labels[k - 3] then labels[k - 3]:Destroy() labels[k - 3] = nil end
+end
+cur = idx
+end
+for k = idx, math.min(idx + AHEAD, FRAMES) do mk(k) end
+RunService.Heartbeat:Wait()
+end
+pcall(function() snd:Stop() end)
+end)
+if snd then pcall(function() snd:Destroy() end) end
+if holder then pcall(function() holder:Destroy() end) end
+return ok, perr
+end
+local introOk, introErr = playIntro()
+if not introOk and not skipped then
+warn("[ميثم] " .. tostring(introErr))
+local lt = label(loading, "يتم تحميل سكربت ميثم ابن جهنم...", 26, WHITE, true)
+lt.AnchorPoint = Vector2.new(0.5, 0.5)
+lt.Position = UDim2.fromScale(0.5, 0.45)
+lt.Size = UO(380, 50)
+lt.ZIndex = 101
+animate(lt, SEQ_TEXT, 120)
+local barBg = IN("Frame")
+barBg.AnchorPoint = Vector2.new(0.5, 0.5)
+barBg.Position = UDim2.fromScale(0.5, 0.55)
+barBg.Size = UO(280, 6)
+barBg.BackgroundColor3 = CR(40, 40, 40)
+barBg.BorderSizePixel = 0
+barBg.ZIndex = 101
+barBg.Parent = loading
+corner(barBg, 3)
+local bar = IN("Frame")
+bar.Size = UDim2.fromScale(0, 1)
+bar.BackgroundColor3 = WHITE
+bar.BorderSizePixel = 0
+bar.ZIndex = 102
+bar.Parent = barBg
+corner(bar, 3)
+animate(bar, SEQ_BW, 200)
+local missing = string.find(tostring(introErr), "ناقصة", 1, true) ~= nil
+if not missing then
+local why = label(loading, "سبب فشل الفيديو: " .. tostring(introErr), 13, CR(255, 120, 120))
+why.AnchorPoint = Vector2.new(0.5, 0)
+why.Position = UDim2.fromScale(0.5, 0.65)
+why.Size = UN(0.9, 0, 0, 60)
+why.ZIndex = 101
+end
+TweenService:Create(bar, TweenInfo.new(3, Enum.EasingStyle.Quad), {Size = UDim2.fromScale(1, 1)}):Play()
+task.wait(missing and 3.2 or 7)
+end
+local UI_URL = "https://raw.githubusercontent.com/hbvcxz144-netizen/Haethm/main/Metham_ui_pack.txt"
+local function goodFile(n)
+if not exists(n) then return false end
+local ok, d = pcall(readfile, n)
+return ok and type(d) == "string" and #d > 1000
+end
+if writefile and isfile and not (goodFile("mc_bg.jpg") and goodFile("mc_btn.jpg")) then
+pcall(function()
+local txt = game:HttpGet(UI_URL)
+for line in txt:gmatch("[^\r\n]+") do
+local name, b = line:match("^([%w_%.]+)|([%w%+/=]+)$")
+if name then pcall(writefile, name, b64decode(b)) end
+end
+end)
+end
+local function uiAsset(n)
+if gca and exists(n) then
+local ok, a = pcall(gca, n)
+if ok then return a end
+end
+return nil
+end
+local BG_IMG, BTN_IMG = uiAsset("mc_bg.jpg"), uiAsset("mc_btn.jpg")
+local main = IN("Frame")
+main.Name = "Main"
+main.Size = UO(640, 340)
+main.Position = UN(0.5, -320, 0.5, -170)
+main.BackgroundColor3 = CR(0, 0, 0)
+main.BorderSizePixel = 0
+main.Visible = false
+main.Parent = gui
+corner(main, 12)
+if BG_IMG then
+local bgImg = IN("ImageLabel")
+bgImg.Name = "Bg"
+bgImg.Size = UDim2.fromScale(1, 1)
+bgImg.BackgroundTransparency = 1
+bgImg.Image = BG_IMG
+bgImg.ScaleType = Enum.ScaleType.Crop
+bgImg.ImageTransparency = 0.5
+bgImg.ZIndex = 0
+bgImg.Parent = main
+corner(bgImg, 12)
+end
+local stroke = IN("UIStroke")
+stroke.Color = WHITE
+stroke.Thickness = 2
+stroke.Parent = main
+animate(stroke, SEQ_BW, 120)
+local top = IN("Frame")
+top.Size = UN(1, 0, 0, 44)
+top.BackgroundColor3 = CR(0, 0, 0)
+top.BorderSizePixel = 0
+top.Parent = main
+corner(top, 12)
+local title = label(top, "سكربت شات ميثم ابن جهنم", 18, WHITE, true)
+title.Size = UN(1, -110, 0, 24)
+title.Position = UO(10, 2)
+animate(title, SEQ_TEXT, 100)
+local sub = label(top, "تم تطويره من قبل ميثم ابن جهنم", 11, CR(170, 170, 170))
+sub.Size = UN(1, -110, 0, 16)
+sub.Position = UO(10, 25)
+local function topBtn(text, xOff, bg, fg)
+local b = IN("TextButton")
+b.Size = UO(30, 30)
+b.Position = UN(1, xOff, 0, 7)
+b.BackgroundColor3 = bg
+b.Text = text
+b.TextSize = 18
+b.Font = Enum.Font.GothamBold
+b.TextColor3 = fg
+b.Parent = top
+corner(b, 8)
+return b
+end
+local closeBtn = topBtn("✕", -38, BLACK, WHITE)
+if BTN_IMG then
+closeBtn.Text = ""
+local ci = IN("ImageLabel")
+ci.Size = UDim2.fromScale(1, 1)
+ci.BackgroundTransparency = 1
+ci.Image = BTN_IMG
+ci.ScaleType = Enum.ScaleType.Crop
+ci.ZIndex = 2
+ci.Parent = closeBtn
+corner(ci, 8)
+local cx = label(closeBtn, "✕", 18, WHITE, true)
+cx.Size = UDim2.fromScale(1, 1)
+cx.ZIndex = 3
+local cxs = IN("UIStroke")
+cxs.Color = BLACK
+cxs.Thickness = 2
+cxs.Parent = cx
+end
+animate(closeBtn, SEQ_BW, 150)
+local hideBtn = topBtn("-", -74, CR(50, 50, 50), WHITE)
+local eyeBtn = topBtn("👁", -110, CR(50, 50, 50), WHITE)
+eyeBtn.TextSize = 16
+eyeBtn.MouseButton1Click:Connect(function()
+eyeOn = not eyeOn
+if eyeFrame then eyeFrame.Visible = eyeOn end
+eyeBtn.Text = eyeOn and "👁" or "🙈"
+eyeBtn.BackgroundColor3 = eyeOn and CR(50, 50, 50) or CR(120, 120, 120)
+end)
+title.Size = UN(1, -150, 0, 24)
+sub.Size = UN(1, -150, 0, 16)
+local fab = IN("TextButton")
+fab.Size = UO(BTN_IMG and 60 or 80, BTN_IMG and 60 or 38)
+fab.Position = UN(0, 12, 0.5, -30)
+fab.BackgroundColor3 = BLACK
+fab.Text = "ميثم"
+fab.TextSize = 18
+fab.Font = Enum.Font.GothamBold
+fab.TextColor3 = WHITE
+fab.Visible = false
+fab.Parent = gui
+corner(fab, BTN_IMG and 30 or 10)
+if BTN_IMG then
+fab.Text = ""
+local fi = IN("ImageLabel")
+fi.Size = UDim2.fromScale(1, 1)
+fi.BackgroundTransparency = 1
+fi.Image = BTN_IMG
+fi.ScaleType = Enum.ScaleType.Crop
+fi.ZIndex = 2
+fi.Parent = fab
+corner(fi, 30)
+end
+local fabStroke = IN("UIStroke")
+fabStroke.Color = WHITE
+fabStroke.Thickness = 2
+fabStroke.Parent = fab
+animate(fabStroke, SEQ_BW, 120)
+hideBtn.MouseButton1Click:Connect(function() main.Visible = false fab.Visible = true end)
+fab.MouseButton1Click:Connect(function() main.Visible = true fab.Visible = false end)
+do
+local dragging, startPos, startInput
+top.InputBegan:Connect(function(i)
+if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+dragging = true
+startPos = main.Position
+startInput = i.Position
+i.Changed:Connect(function()
+if i.UserInputState == Enum.UserInputState.End then dragging = false end
+end)
+end
+end)
+UserInputService.InputChanged:Connect(function(i)
+if dragging and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then
+local d = i.Position - startInput
+main.Position = UN(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+end
+end)
+end
+local chatPage = IN("Frame")
+chatPage.Position = UO(8, 52)
+chatPage.Size = UN(0.6, -12, 1, -60)
+chatPage.BackgroundTransparency = 1
+chatPage.Parent = main
+local songsPage = IN("Frame")
+songsPage.Position = UN(0.6, 4, 0, 52)
+songsPage.Size = UN(0.4, -12, 1, -60)
+songsPage.BackgroundTransparency = 1
+songsPage.Parent = main
+local eyes = IN("Frame")
+eyes.Name = "Eyes"
+eyes.Size = UDim2.fromScale(1, 1)
+eyes.BackgroundTransparency = 1
+eyes.ZIndex = 0
+eyes.Parent = main
+eyeFrame = eyes
+local function makeEye(px, py, size)
+local eye = IN("Frame")
+eye.AnchorPoint = Vector2.new(0.5, 0.5)
+eye.Position = UDim2.fromScale(px, py)
+eye.Size = UO(size, size)
+eye.BackgroundColor3 = WHITE
+eye.BackgroundTransparency = 0.8
+eye.BorderSizePixel = 0
+eye.ClipsDescendants = true
+eye.ZIndex = 0
+eye.Parent = eyes
+corner(eye, size / 2)
+local es = IN("UIStroke")
+es.Color = WHITE
+es.Thickness = 3
+es.Transparency = 0.15
+es.Parent = eye
+local iris = IN("Frame")
+iris.AnchorPoint = Vector2.new(0.5, 0.5)
+iris.Position = UDim2.fromScale(0.5, 0.5)
+iris.Size = UO(size * 0.6, size * 0.6)
+iris.BackgroundColor3 = WHITE
+iris.BackgroundTransparency = 0.25
+iris.BorderSizePixel = 0
+iris.ZIndex = 0
+iris.Parent = eye
+corner(iris, size * 0.3)
+local pupil = IN("Frame")
+pupil.AnchorPoint = Vector2.new(0.5, 0.5)
+pupil.Position = UDim2.fromScale(0.5, 0.5)
+pupil.Size = UO(size * 0.28, size * 0.28)
+pupil.BackgroundColor3 = BLACK
+pupil.BorderSizePixel = 0
+pupil.ZIndex = 0
+pupil.Parent = iris
+corner(pupil, size * 0.14)
+local shine = IN("Frame")
+shine.Position = UDim2.fromScale(0.15, 0.15)
+shine.Size = UDim2.fromScale(0.28, 0.28)
+shine.BackgroundColor3 = WHITE
+shine.BorderSizePixel = 0
+shine.ZIndex = 0
+shine.Parent = pupil
+corner(shine, size * 0.04)
+task.spawn(function()
+local ti = TweenInfo.new(0.2, Enum.EasingStyle.Quad)
+local tiSlow = TweenInfo.new(0.35, Enum.EasingStyle.Quad)
+task.wait(math.random(0, 20) / 10)
+while gui.Parent do
+while not eyeOn and gui.Parent do task.wait(0.3) end
+local dx = math.random(-math.floor(size * 0.16), math.floor(size * 0.16))
+local dy = math.random(-math.floor(size * 0.08), math.floor(size * 0.08))
+TweenService:Create(iris, tiSlow, {Position = UN(0.5, dx, 0.5, dy)}):Play()
+task.wait(math.random(15, 35) / 10)
+if not gui.Parent then break end
+TweenService:Create(eye, ti, {Size = UO(size, 8)}):Play()
+task.wait(0.7)
+TweenService:Create(eye, ti, {Size = UO(size, size)}):Play()
+task.wait(0.3)
+end
+end)
+end
+makeEye(0.30, 0.62, 118)
+makeEye(0.70, 0.62, 118)
+makeEye(0.50, 0.30, 76)
+local info = IN("Frame")
+info.Size = UN(1, 0, 0, 26)
+info.BackgroundColor3 = CR(20, 20, 20)
+info.BorderSizePixel = 0
+info.Parent = chatPage
+corner(info, 8)
+local activeLbl = label(info, "النشطين: 1", 13, WHITE, true)
+activeLbl.Size = UN(1, 0, 1, 0)
+animate(activeLbl, SEQ_BW, 110)
+local msgs = IN("ScrollingFrame")
+msgs.Position = UO(0, 32)
+msgs.Size = UN(1, 0, 1, -76)
+msgs.BackgroundColor3 = CR(0, 0, 0)
+msgs.BackgroundTransparency = 0.55
+msgs.BorderSizePixel = 0
+msgs.ScrollBarThickness = 3
+msgs.CanvasSize = UN()
+msgs.AutomaticCanvasSize = Enum.AutomaticSize.Y
+msgs.Parent = chatPage
+corner(msgs, 8)
+local lay = IN("UIListLayout")
+lay.Padding = UDim.new(0, 4)
+lay.Parent = msgs
+local pad = IN("UIPadding")
+pad.PaddingTop = UDim.new(0, 4) pad.PaddingLeft = UDim.new(0, 6) pad.PaddingRight = UDim.new(0, 6)
+pad.Parent = msgs
+local input = IN("TextBox")
+input.Position = UN(0, 0, 1, -38)
+input.Size = UN(1, -114, 0, 36)
+input.BackgroundColor3 = CR(20, 20, 20)
+input.BackgroundTransparency = 0.3
+input.PlaceholderText = "اكتب رسالة، أو /w اسم رسالة للخاص"
+input.Text = ""
+input.TextColor3 = WHITE
+input.PlaceholderColor3 = CR(130, 130, 130)
+input.TextSize = 14
+input.Font = Enum.Font.Gotham
+input.ClearTextOnFocus = false
+input.Parent = chatPage
+corner(input, 8)
+local sendBtn = IN("TextButton")
+sendBtn.Position = UN(1, -64, 1, -38)
+sendBtn.Size = UO(64, 36)
+sendBtn.BackgroundColor3 = WHITE
+sendBtn.Text = "إرسال"
+sendBtn.TextSize = 14
+sendBtn.Font = Enum.Font.GothamBold
+sendBtn.TextColor3 = BLACK
+sendBtn.Parent = chatPage
+corner(sendBtn, 8)
+animate(sendBtn, SEQ_BW, 150)
+local card = IN("Frame")
+card.Name = "PlayerCard"
+card.AnchorPoint = Vector2.new(0.5, 0.5)
+card.Position = UN(0.5, 0, 0.5, 0)
+card.Size = UO(250, 250)
+card.BackgroundColor3 = CR(10, 10, 10)
+card.Visible = false
+card.ZIndex = 60
+card.Parent = main
+corner(card, 14)
+local cst = IN("UIStroke")
+cst.Color = WHITE
+cst.Thickness = 2
+cst.Parent = card
+local cAv = IN("ImageLabel")
+cAv.Size = UO(84, 84)
+cAv.Position = UN(0.5, -42, 0, 12)
+cAv.BackgroundColor3 = CR(30, 30, 30)
+cAv.ZIndex = 61
+cAv.Parent = card
+corner(cAv, 42)
+local cName = label(card, "", 16, WHITE, true)
+cName.Position = UO(10, 100)
+cName.Size = UN(1, -20, 0, 22)
+cName.ZIndex = 61
+local cUser = label(card, "", 12, CR(170, 170, 170), false)
+cUser.Position = UO(10, 122)
+cUser.Size = UN(1, -20, 0, 18)
+cUser.ZIndex = 61
+local cInfo = label(card, "", 12, CR(200, 200, 200), false)
+cInfo.Position = UO(10, 142)
+cInfo.Size = UN(1, -20, 0, 16)
+cInfo.ZIndex = 61
+local cUid, cUname = nil, nil
+local function cBtn(text, y, bg, fg)
+local b = IN("TextButton")
+b.Position = UO(14, y)
+b.Size = UN(1, -28, 0, 30)
+b.BackgroundColor3 = bg
+b.Text = text
+b.TextSize = 14
+b.Font = Enum.Font.GothamBold
+b.TextColor3 = fg
+b.ZIndex = 61
+b.Parent = card
+corner(b, 8)
+return b
+end
+local cCopy = cBtn("نسخ الاسم", 164, WHITE, BLACK)
+local cPm = cBtn("رسالة خاص", 198, CR(45, 45, 45), WHITE)
+local cClose = IN("TextButton")
+cClose.Position = UN(1, -30, 0, 4)
+cClose.Size = UO(26, 26)
+cClose.BackgroundTransparency = 1
+cClose.Text = "X"
+cClose.TextSize = 16
+cClose.Font = Enum.Font.GothamBold
+cClose.TextColor3 = WHITE
+cClose.ZIndex = 62
+cClose.Parent = card
+cClose.MouseButton1Click:Connect(function() card.Visible = false end)
+cCopy.MouseButton1Click:Connect(function()
+local nm = cUname or cName.Text
+local cb = setclipboard or toclipboard or set_clipboard
+if cb then
+pcall(cb, nm)
+cInfo.Text = "تم نسخ الاسم"
+else
+cInfo.Text = "المنفذ ما يدعم النسخ: " .. nm
+end
+end)
+cPm.MouseButton1Click:Connect(function()
+local nm = cUname or cName.Text
+card.Visible = false
+input.Text = "/w " .. nm .. " "
+pcall(function() input:CaptureFocus() end)
+end)
+local function openCard(uid)
+uid = tonumber(uid)
+if not uid then return end
+cUid, cUname = uid, nil
+local plr = Players:GetPlayerByUserId(uid)
+cName.Text = plr and plr.DisplayName or "..."
+cUser.Text = ""
+cInfo.Text = ""
+cAv.Image = ""
+card.Visible = true
+task.spawn(function()
+local okn, un = pcall(function() return Players:GetNameFromUserIdAsync(uid) end)
+if cUid ~= uid then return end
+if okn then cUname = un cUser.Text = "@" .. un end
+if not plr then cName.Text = okn and un or "؟" end
+local okt, img = pcall(function() return Players:GetUserThumbnailAsync(uid, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size150x150) end)
+if okt and cUid == uid then cAv.Image = img end
+end)
+end
+local function addMsg(name, text, mine, uid)
+local l = IN("TextButton")
+l.AutoButtonColor = false
+l.Name = "Msg"
+l.BackgroundTransparency = 1
+l.Size = UN(1, 0, 0, 0)
+l.AutomaticSize = Enum.AutomaticSize.Y
+l.TextWrapped = true
+l.RichText = true
+l.TextXAlignment = Enum.TextXAlignment.Left
+l.Font = Enum.Font.Gotham
+l.TextSize = 14
+l.TextColor3 = WHITE
+local nameColor = mine and "#ffffff" or "#aaaaaa"
+local safe = text:gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;")
+l.Text = string.format('<font color="%s"><b>%s</b></font>: %s', nameColor, name, safe)
+l.Parent = msgs
+if uid then l.MouseButton1Click:Connect(function() openCard(uid) end) end
+task.defer(function() msgs.CanvasPosition = Vector2.new(0, 1e6) end)
+end
+local function clearMsgs()
+for _, c in ipairs(msgs:GetChildren()) do
+if c.Name == "Msg" then c:Destroy() end
+end
+end
+task.spawn(function()
+while gui.Parent do
+task.wait(300)
+if gui.Parent then addMsg("النظام", "لا تنسون متابعة المطور على تيك توك h_lony 🥰❤️", false) end
+end
+end)
+task.defer(function()
+addMsg("النظام", "تشخيص: bg=" .. tostring(BG_IMG ~= nil) .. " btn=" .. tostring(BTN_IMG ~= nil) .. " gca=" .. tostring(gca ~= nil) .. " write=" .. tostring(writefile ~= nil), true)
+end)
+local STK_COUNT = 0
+local function stkFile(i) return string.format("mst_%03d.png", i) end
+local function stkReady()
+if not isfile or not readfile then return false end
+pcall(function() if isfile("mst_count.txt") then STK_COUNT = tonumber(readfile("mst_count.txt")) or 0 end end)
+if STK_COUNT < 1 then return false end
+for i = 1, STK_COUNT do
+local ok, e = pcall(isfile, stkFile(i))
+if not (ok and e) then return false end
+end
+return true
+end
+local function stkAsset(i)
+local g = getcustomasset or get_custom_asset or getsynasset
+if not g then return nil end
+local ok, a = pcall(g, stkFile(i))
+return ok and a or nil
+end
+local function addStickerMsg(name, idx, mine, uid)
+local f = IN("Frame")
+f.Name = "Msg"
+f.BackgroundTransparency = 1
+f.Size = UN(1, 0, 0, 78)
+local nm = label(f, name, 13, mine and WHITE or CR(170, 170, 170), true)
+nm.Position = UO(80, 0)
+nm.Size = UN(1, -84, 1, 0)
+nm.TextXAlignment = Enum.TextXAlignment.Left
+if uid then
+local nb = IN("TextButton")
+nb.BackgroundTransparency = 1
+nb.Text = ""
+nb.Position = nm.Position
+nb.Size = nm.Size
+nb.Parent = f
+nb.MouseButton1Click:Connect(function() openCard(uid) end)
+end
+local img = IN("ImageLabel")
+img.Size = UO(72, 72)
+img.Position = UO(2, 3)
+img.BackgroundTransparency = 1
+img.Image = stkAsset(idx) or ""
+img.Parent = f
+f.Parent = msgs
+task.defer(function() msgs.CanvasPosition = Vector2.new(0, 1e6) end)
+end
+task.spawn(function()
+if STICKERS_URL == "" or not writefile or stkReady() then return end
+local okd, txt = pcall(function() return game:HttpGet(STICKERS_URL) end)
+if not (okd and type(txt) == "string" and #txt > 500) then return end
+for line in txt:gmatch("[^\r\n]+") do
+local name, b = line:match("^([%w_%.]+)|([%w%+/=]+)$")
+if name then pcall(function() writefile(name, b64decode(b)) end) end
+task.wait()
+end
+if stkReady() then addMsg("النظام", "تم تحميل الملصقات", false) end
+end)
+local function notifyJoin(name)
+pcall(function()
+local toast = IN("Frame")
+toast.AnchorPoint = Vector2.new(0.5, 0)
+toast.Position = UN(0.5, 0, 0, -60)
+toast.Size = UO(300, 44)
+toast.BackgroundColor3 = CR(10, 10, 10)
+toast.BorderSizePixel = 0
+toast.ZIndex = 300
+toast.Parent = gui
+corner(toast, 10)
+local st = IN("UIStroke")
+st.Color = WHITE
+st.Thickness = 2
+st.Parent = toast
+animate(st, SEQ_BW, 160)
+local tl = label(toast, name .. " دخل الشات", 16, WHITE, true)
+tl.Size = UDim2.fromScale(1, 1)
+tl.ZIndex = 301
+tl.TextScaled = true
+local pd = IN("UIPadding")
+pd.PaddingLeft = UDim.new(0, 10) pd.PaddingRight = UDim.new(0, 10)
+pd.PaddingTop = UDim.new(0, 6) pd.PaddingBottom = UDim.new(0, 6)
+pd.Parent = tl
+TweenService:Create(toast, TweenInfo.new(0.35, Enum.EasingStyle.Back), {Position = UN(0.5, 0, 0, 14)}):Play()
+task.delay(3.5, function()
+local t = TweenService:Create(toast, TweenInfo.new(0.35), {Position = UN(0.5, 0, 0, -60)})
+t:Play()
+t.Completed:Wait()
+toast:Destroy()
+end)
+end)
+end
+local BUBBLE_SECONDS = 5
+local function showBubble(text, plr, stk)
+pcall(function()
+local ch = (plr or LP).Character
+local head = ch and ch:FindFirstChild("Head")
+if not head then return end
+local oldB = head:FindFirstChild("MethamBubble")
+if oldB then oldB:Destroy() end
+local bb = IN("BillboardGui")
+bb.Name = "MethamBubble"
+bb.Adornee = head
+bb.AlwaysOnTop = true
+bb.Size = UO(220, 60)
+bb.StudsOffset = Vector3.new(0, 3.8, 0)
+bb.Parent = head
+if stk then
+bb.Size = UO(110, 110)
+local il = IN("ImageLabel")
+il.Size = UDim2.fromScale(1, 1)
+il.BackgroundTransparency = 1
+il.Image = stkAsset(stk) or ""
+il.Parent = bb
+task.delay(BUBBLE_SECONDS, function()
+if bb.Parent then
+TweenService:Create(il, TweenInfo.new(0.4), {ImageTransparency = 1}):Play()
+task.wait(0.45)
+bb:Destroy()
+end
+end)
+return
+end
+local bl = IN("TextLabel")
+bl.Size = UDim2.fromScale(1, 1)
+bl.BackgroundColor3 = CR(10, 10, 10)
+bl.BackgroundTransparency = 0.2
+bl.TextColor3 = WHITE
+bl.Font = Enum.Font.GothamBold
+bl.TextSize = 18
+bl.TextWrapped = true
+bl.Text = text
+bl.Parent = bb
+corner(bl, 10)
+local bs = IN("UIStroke")
+bs.Color = WHITE
+bs.Thickness = 2
+bs.Parent = bl
+animate(bs, SEQ_BW, 160)
+task.delay(BUBBLE_SECONDS, function()
+if bb.Parent then
+TweenService:Create(bl, TweenInfo.new(0.4), {BackgroundTransparency = 1, TextTransparency = 1}):Play()
+TweenService:Create(bs, TweenInfo.new(0.4), {Transparency = 1}):Play()
+task.wait(0.45)
+bb:Destroy()
+end
+end)
+end)
+end
+local DEV_NAME = "Haethm_H"
+local function keyHash(t)
+local b = {("MH#" .. t):byte(1, -1)}
+local h1, h2 = 5381, 52711
+for r = 0, 199 do
+for i = 1, #b do
+h1 = (h1 * 131 + b[i] + r) % 4294967291
+h2 = (h2 * 257 + b[i] * 7 + h1) % 4294967279
+end
+end
+return h1 .. "-" .. h2
+end
+local devId = (LP.Name == DEV_NAME) and LP.UserId or nil
+task.spawn(function()
+if not devId then
+local okI, idI = pcall(function() return Players:GetUserIdFromNameAsync(DEV_NAME) end)
+if okI then devId = idI end
+end
+end)
+local ranks = {}
+local function rankOf(uid)
+uid = tonumber(uid)
+if uid and devId and uid == devId then return "المطور" end
+local e = uid and ranks[tostring(uid)]
+if type(e) == "table" and type(e.r) == "string" and e.r ~= "" then return e.r end
+return "عضو"
+end
+local function nameOf(n, u)
+local r = rankOf(u)
+return (r ~= "عضو" and ("[" .. r .. "] ") or "") .. tostring(n or "؟")
+end
+local rankTags = {}
+local GOLD = CR(255, 215, 0)
+local function applyTag(uid)
+local plr = Players:GetPlayerByUserId(uid)
+local head = plr and plr.Character and plr.Character:FindFirstChild("Head")
+if not head then return end
+local r = rankOf(uid)
+local old = head:FindFirstChild("MethamRank")
+if old then
+if old:GetAttribute("r") == r then return end
+old:Destroy()
+end
+local bb = IN("BillboardGui")
+bb.Name = "MethamRank"
+bb:SetAttribute("r", r)
+bb.Adornee = head
+bb.AlwaysOnTop = true
+bb.Size = UO(150, 26)
+bb.StudsOffset = Vector3.new(0, 2.2, 0)
+bb.Parent = head
+local tl = IN("TextLabel")
+tl.Size = UDim2.fromScale(1, 1)
+tl.BackgroundColor3 = BLACK
+tl.BackgroundTransparency = 0.25
+tl.Text = r
+local rc = (r == "المطور") and GOLD or ((r ~= "عضو") and CR(120, 200, 255) or WHITE)
+tl.TextColor3 = rc
+tl.Font = Enum.Font.GothamBold
+tl.TextSize = 16
+tl.Parent = bb
+corner(tl, 8)
+local ts = IN("UIStroke")
+ts.Color = rc
+ts.Thickness = 1.5
+ts.Parent = tl
+rankTags[uid] = bb
+end
+local function removeTag(uid)
+local t = rankTags[uid]
+if t then pcall(function() t:Destroy() end) rankTags[uid] = nil end
+end
+task.spawn(function()
+while gui.Parent do
+pcall(applyTag, LP.UserId)
+task.wait(3)
+end
+end)
+local active = {}
+local conns = {hb}
+local lastPing = 0
+local function refreshActive()
+local n = 1
+local now = os.clock()
+for uid, t in pairs(active) do
+if now - t <= ACTIVE_TIMEOUT and uid ~= LP.UserId then n += 1 end
+end
+activeLbl.Text = "النشطين: " .. n
+end
+local useFB = false
+local SRV = "/mc/s" .. (game.JobId ~= "" and game.JobId or "studio")
+local reqFn = request or http_request or (syn and syn.request) or (http and http.request)
+local function fbCall(method, path, bodyTable, query)
+local url = (FIREBASE_URL:gsub("/+$", "")) .. path .. ".json" .. (query or "")
+local ok, res = pcall(reqFn, {
+Url = url,
+Method = method,
+Headers = {["Content-Type"] = "application/json"},
+Body = bodyTable ~= nil and HttpService:JSONEncode(bodyTable) or nil,
+})
+if not ok or not res then return false, tostring(res) end
+local code = res.StatusCode or res.status_code
+if code and (code < 200 or code >= 300) then
+return false, "HTTP " .. tostring(code) .. " " .. tostring(res.Body)
+end
+local data
+if res.Body and res.Body ~= "" then
+pcall(function() data = HttpService:JSONDecode(res.Body) end)
+end
+return true, data
+end
+local function presenceBeat()
+return fbCall("PUT", SRV .. "/presence/" .. LP.UserId, {n = LP.DisplayName, t = {[".sv"] = "timestamp"}})
+end
+if FIREBASE_URL == "" then
+addMsg("النظام", "حط رابط Firebase بالسكربت (FIREBASE_URL) حتى توصل رسايلك للناس اللي مفعلين السكربت.", true)
+else
+if not reqFn then
+addMsg("النظام", "المنفذ ما يدعم request، الشات ما يشتغل.", true)
+else
+local okp, errp = presenceBeat()
+if okp then
+useFB = true
+MAX_BYTES = 300
+else
+addMsg("النظام", "فشل الاتصال بـ Firebase: " .. tostring(errp), true)
+end
+end
+end
+if useFB then
+local seen, known = {}, {}
+local firstChat, firstPres = true, true
+task.spawn(function()
+while gui.Parent and useFB do
+local ok, data = fbCall("GET", SRV .. "/chat", '?orderBy=%22%24key%22&limitToLast=30')
+if ok and type(data) == "table" then
+local keys = {}
+for k in pairs(data) do keys[#keys + 1] = k end
+table.sort(keys)
+for _, k in ipairs(keys) do
+if not seen[k] then
+seen[k] = true
+local m = data[k]
+if not firstChat and type(m) == "table" and m.u ~= LP.UserId and type(m.m) == "string" and (m.to == nil or tonumber(m.to) == LP.UserId) then
+local plr = Players:GetPlayerByUserId(tonumber(m.u) or 0)
+local sid = m.m:match("^S:(%d+)$")
+if sid then
+local idx = tonumber(sid)
+if stkReady() then
+addStickerMsg(nameOf(m.n, m.u), idx, false, m.u)
+showBubble("", plr, idx)
+else
+addMsg(nameOf(m.n, m.u), "[ملصق]", false, m.u)
+end
+else
+addMsg((m.to and "[خاص] " or "") .. nameOf(m.n, m.u), m.m, false, m.u)
+if not m.to then showBubble(m.m, plr) end
+end
+end
+end
+end
+firstChat = false
+end
+task.wait(1.5)
+end
+end)
+task.spawn(function()
+local lastBeat = os.clock()
+while gui.Parent and useFB do
+if os.clock() - lastBeat >= PING_EVERY then
+presenceBeat()
+lastBeat = os.clock()
+end
+local ok, data = fbCall("GET", SRV .. "/presence")
+if ok and type(data) == "table" then
+local maxT = 0
+for _, v in pairs(data) do
+if type(v) == "table" and type(v.t) == "number" and v.t > maxT then maxT = v.t end
+end
+for uidStr, v in pairs(data) do
+local uid = tonumber(uidStr)
+if uid and uid ~= LP.UserId and type(v) == "table" and type(v.t) == "number" then
+local alive = (maxT - v.t) <= ACTIVE_TIMEOUT * 1000
+if alive then
+active[uid] = os.clock()
+pcall(applyTag, uid)
+if not known[uid] then
+known[uid] = true
+if not firstPres then
+local nm = tostring(v.n or "؟")
+notifyJoin(nm)
+addMsg("النظام", nm .. " دخل الشات", false)
+end
+end
+else
+known[uid] = nil
+removeTag(uid)
+active[uid] = nil
+end
+end
+end
+firstPres = false
+refreshActive()
+end
+local okR, rd = fbCall("GET", "/mc/ranks")
+if okR then
+ranks = (type(rd) == "table") and rd or {}
+for us in pairs(ranks) do pcall(applyTag, tonumber(us)) end
+for tu in pairs(rankTags) do
+if not ranks[tostring(tu)] and not active[tu] and tu ~= LP.UserId and tu ~= devId then removeTag(tu) end
+end
+end
+task.wait(4)
+end
+end)
+end
+local function findPlayer(q)
+q = q:lower()
+local part
+for _, p in ipairs(Players:GetPlayers()) do
+local a, b = p.Name:lower(), p.DisplayName:lower()
+if a == q or b == q then return p end
+if not part and (a:find(q, 1, true) or b:find(q, 1, true)) then part = p end
+end
+return part
+end
+local function transportSend(text, to)
+if useFB then
+local ok = fbCall("POST", SRV .. "/chat", {u = LP.UserId, n = LP.DisplayName, m = text, t = os.time(), to = to})
+return ok
+end
+return false
+end
+local function sendMessage()
+local text = input.Text:gsub("^%s+", ""):gsub("%s+$", "")
+if text == "" then return end
+if #text > MAX_BYTES then
+addMsg("النظام", "الرسالة طويلة، اختصرها.", true)
+return
+end
+local c1, nm, bd = text:match("^/(%S+)%s+(%S+)%s+(.+)$")
+local tp
+if c1 == "w" or c1 == "خاص" then
+tp = findPlayer(nm)
+if not tp or tp == LP then
+addMsg("النظام", "اللاعب مو بالسيرفر", true)
+return
+end
+text = bd
+end
+if transportSend(text, tp and tp.UserId or nil) then
+if tp then
+addMsg("[خاص ← " .. tp.DisplayName .. "] " .. nameOf(LP.DisplayName, LP.UserId), text, true, tp.UserId)
+else
+addMsg(nameOf(LP.DisplayName, LP.UserId), text, true, LP.UserId)
+showBubble(text)
+end
+input.Text = ""
+else
+addMsg("النظام", "فشل الإرسال، تأكد من رابط Firebase والإنترنت.", true)
+end
+end
+sendBtn.MouseButton1Click:Connect(sendMessage)
+input.FocusLost:Connect(function(enter) if enter then sendMessage() end end)
+if LP.Name == DEV_NAME then
+local devBtn = topBtn("رتب", -146, CR(50, 50, 50), GOLD)
+devBtn.TextSize = 11
+title.Size = UN(1, -190, 0, 24)
+sub.Size = UN(1, -190, 0, 16)
+local dp = IN("Frame")
+dp.AnchorPoint = Vector2.new(0.5, 0.5)
+dp.Position = UN(0.5, 0, 0.55, 0)
+dp.Size = UO(320, 240)
+dp.BackgroundColor3 = BLACK
+dp.BorderSizePixel = 0
+dp.Visible = false
+dp.ZIndex = 60
+dp.Parent = main
+corner(dp, 12)
+local dps = IN("UIStroke")
+dps.Color = GOLD
+dps.Thickness = 2
+dps.Parent = dp
+local function dl(text, y, h, ts, col)
+local l = IN("TextLabel")
+l.BackgroundTransparency = 1
+l.Size = UN(1, -20, 0, h)
+l.Position = UO(10, y)
+l.Text = text
+l.TextSize = ts
+l.Font = Enum.Font.GothamBold
+l.TextColor3 = col or WHITE
+l.ZIndex = 61
+l.Parent = dp
+return l
+end
+local function db(text, x, y, w, h, bg, fg)
+local b = IN("TextButton")
+b.Position = UO(x, y)
+b.Size = UO(w, h)
+b.BackgroundColor3 = bg
+b.Text = text
+b.TextSize = 14
+b.Font = Enum.Font.GothamBold
+b.TextColor3 = fg
+b.ZIndex = 61
+b.Parent = dp
+corner(b, 8)
+return b
+end
+local function dt(ph, x, y, w)
+local t = IN("TextBox")
+t.Position = UO(x, y)
+t.Size = UO(w, 34)
+t.BackgroundColor3 = CR(22, 22, 22)
+t.PlaceholderText = ph
+t.PlaceholderColor3 = CR(130, 130, 130)
+t.Text = ""
+t.TextColor3 = WHITE
+t.TextSize = 14
+t.Font = Enum.Font.Gotham
+t.ClearTextOnFocus = false
+t.ZIndex = 62
+t.Parent = dp
+corner(t, 8)
+return t
+end
+dl("لوحة الرتب (المطور)", 8, 24, 17, GOLD)
+db("x", 282, 6, 30, 26, CR(40, 40, 40), WHITE).MouseButton1Click:Connect(function() dp.Visible = false end)
+local dst = dl("", 204, 24, 13, CR(190, 190, 190))
+local lockF = IN("Frame")
+lockF.BackgroundTransparency = 1
+lockF.Size = UN(1, 0, 1, 0)
+lockF.ZIndex = 61
+lockF.Parent = dp
+local keyB = dt("مفتاح المطور...", 20, 70, 280)
+keyB.Parent = lockF
+local openB = db("فتح", 110, 120, 100, 34, GOLD, BLACK)
+openB.Parent = lockF
+local mainF = IN("Frame")
+mainF.BackgroundTransparency = 1
+mainF.Size = UN(1, 0, 1, 0)
+mainF.ZIndex = 61
+mainF.Visible = false
+mainF.Parent = dp
+local nameB = dt("اسم اللاعب...", 20, 46, 280)
+nameB.Parent = mainF
+local rankB = dt("اكتب اسم الرتبة", 20, 88, 280)
+rankB.Parent = mainF
+local giveB = db("اعطاء رتبة", 20, 134, 135, 38, GOLD, BLACK)
+giveB.Parent = mainF
+local takeB = db("ازالة الرتبة", 165, 134, 135, 38, CR(60, 60, 60), WHITE)
+takeB.Parent = mainF
+local function trim(x) return (x:gsub("^%s+", ""):gsub("%s+$", "")) end
+openB.MouseButton1Click:Connect(function()
+if keyHash(trim(keyB.Text)) == "776094449-2532762072" then
+lockF.Visible = false
+mainF.Visible = true
+dst.Text = ""
+else
+dst.Text = "المفتاح غلط"
+end
+end)
+giveB.MouseButton1Click:Connect(function()
+local tp = findPlayer(trim(nameB.Text))
+if trim(nameB.Text) == "" or not tp then
+dst.Text = "اللاعب مو بالسيرفر"
+return
+end
+local rk = trim(rankB.Text)
+if rk == "" then dst.Text = "اكتب اسم الرتبة" return end
+if fbCall("PUT", "/mc/ranks/" .. tp.UserId, {r = rk, n = tp.Name}) then
+ranks[tostring(tp.UserId)] = {r = rk, n = tp.Name}
+pcall(applyTag, tp.UserId)
+dst.Text = "انعطت " .. tp.DisplayName .. " رتبة " .. rk
+else
+dst.Text = "فشل (تأكد من الإنترنت وFirebase)"
+end
+end)
+takeB.MouseButton1Click:Connect(function()
+local tp = findPlayer(trim(nameB.Text))
+if trim(nameB.Text) == "" or not tp then
+dst.Text = "اللاعب مو بالسيرفر"
+return
+end
+if fbCall("DELETE", "/mc/ranks/" .. tp.UserId) then
+ranks[tostring(tp.UserId)] = nil
+removeTag(tp.UserId)
+pcall(applyTag, tp.UserId)
+dst.Text = "انشالت الرتبة من " .. tp.DisplayName
+else
+dst.Text = "فشل"
+end
+end)
+devBtn.MouseButton1Click:Connect(function() dp.Visible = not dp.Visible end)
+end
+local stkBtn = IN("TextButton")
+stkBtn.Position = UN(1, -108, 1, -38)
+stkBtn.Size = UO(40, 36)
+stkBtn.BackgroundColor3 = CR(35, 35, 35)
+stkBtn.Text = "🙂"
+stkBtn.TextSize = 20
+stkBtn.Font = Enum.Font.GothamBold
+stkBtn.TextColor3 = WHITE
+stkBtn.Parent = chatPage
+corner(stkBtn, 8)
+local panel = IN("ScrollingFrame")
+panel.Name = "StickerPanel"
+panel.Visible = false
+panel.Position = UN(0, 0, 1, -200)
+panel.Size = UN(1, 0, 0, 158)
+panel.BackgroundColor3 = CR(12, 12, 12)
+panel.BorderSizePixel = 0
+panel.ScrollBarThickness = 3
+panel.CanvasSize = UN()
+panel.AutomaticCanvasSize = Enum.AutomaticSize.Y
+panel.ZIndex = 50
+panel.Parent = chatPage
+corner(panel, 10)
+local pst = IN("UIStroke")
+pst.Color = WHITE
+pst.Thickness = 2
+pst.Parent = panel
+animate(pst, SEQ_BW, 140)
+local pgrid = IN("UIGridLayout")
+pgrid.CellSize = UO(64, 64)
+pgrid.CellPadding = UO(6, 6)
+pgrid.HorizontalAlignment = Enum.HorizontalAlignment.Center
+pgrid.Parent = panel
+local ppad = IN("UIPadding")
+ppad.PaddingTop = UDim.new(0, 8)
+ppad.PaddingBottom = UDim.new(0, 8)
+ppad.Parent = panel
+local function sendSticker(i)
+if not useFB then
+addMsg("النظام", "الاتصال مو شغال، الملصق ما ينرسل.", true)
+return
+end
+local ok = fbCall("POST", SRV .. "/chat", {u = LP.UserId, n = LP.DisplayName, m = "S:" .. string.format("%03d", i), t = os.time()})
+if ok then
+addStickerMsg(nameOf(LP.DisplayName, LP.UserId), i, true, LP.UserId)
+showBubble("", nil, i)
+else
+addMsg("النظام", "فشل إرسال الملصق.", true)
+end
+end
+local panelBuilt = false
+local function buildPanel()
+if panelBuilt then return end
+panelBuilt = true
+for i = 1, STK_COUNT do
+local b = IN("ImageButton")
+b.BackgroundColor3 = CR(28, 28, 28)
+b.BackgroundTransparency = 0.2
+b.Image = stkAsset(i) or ""
+b.ZIndex = 51
+b.LayoutOrder = i
+b.Parent = panel
+corner(b, 8)
+b.MouseButton1Click:Connect(function()
+panel.Visible = false
+sendSticker(i)
+end)
+end
+end
+stkBtn.MouseButton1Click:Connect(function()
+if not stkReady() then
+addMsg("النظام", "الملصقات مو محملة. حط رابط STICKERS_URL بالسكربت.", true)
+return
+end
+buildPanel()
+panel.Visible = not panel.Visible
+end)
+task.spawn(function()
+while gui.Parent do
+refreshActive()
+task.wait(1)
+end
+end)
+local sound = IN("Sound")
+sound.Name = "MethamSound"
+sound.Volume = 1
+sound.Looped = false
+sound.Parent = SoundService
+local APP_NAME = "Metham"
+local AUDIUS = "https://api.audius.co/v1"
+local FAV_FILE = "mc_fav.json"
+local GRAY = CR(30, 30, 30)
+local function mkBtn(parent, text, size, pos, bg, fg, ts)
+local b = IN("TextButton")
+b.Size = size
+b.Position = pos
+b.BackgroundColor3 = bg or GRAY
+b.Text = text
+b.TextSize = ts or 13
+b.Font = Enum.Font.GothamBold
+b.TextColor3 = fg or WHITE
+b.AutoButtonColor = true
+b.Parent = parent
+corner(b, 7)
+return b
+end
+local function mkText(parent, text, size, pos, ts, color, align)
+local l = IN("TextLabel")
+l.BackgroundTransparency = 1
+l.Size = size
+l.Position = pos
+l.Text = text
+l.TextSize = ts or 13
+l.Font = Enum.Font.GothamBold
+l.TextColor3 = color or WHITE
+l.TextXAlignment = align or Enum.TextXAlignment.Center
+l.TextTruncate = Enum.TextTruncate.AtEnd
+l.Parent = parent
+return l
+end
+local favs = {}
+if isfile and readfile and exists(FAV_FILE) then
+pcall(function() favs = HttpService:JSONDecode(readfile(FAV_FILE)) end)
+if type(favs) ~= "table" then favs = {} end
+end
+local function saveFavs()
+if writefile then pcall(function() writefile(FAV_FILE, HttpService:JSONEncode(favs)) end) end
+end
+local function isFav(id)
+for _, f in ipairs(favs) do if f.id == id then return true end end
+return false
+end
+local queue, qi, current = {}, 0, nil
+local playToken = 0
+local tabNames = {"مكتبتي", "دوّر", "الصوت"}
+local tabBtns, tabPages = {}, {}
+local tabsBar = IN("Frame")
+tabsBar.Size = UN(1, 0, 0, 28)
+tabsBar.BackgroundTransparency = 1
+tabsBar.Parent = songsPage
+local host = IN("Frame")
+host.Position = UO(0, 32)
+host.Size = UN(1, 0, 0, 150)
+host.BackgroundColor3 = CR(0, 0, 0)
+host.BackgroundTransparency = 0.45
+host.BorderSizePixel = 0
+host.Parent = songsPage
+corner(host, 8)
+local function showTab(n)
+for i, p in ipairs(tabPages) do
+p.Visible = (i == n)
+tabBtns[i].BackgroundColor3 = (i == n) and WHITE or GRAY
+tabBtns[i].TextColor3 = (i == n) and BLACK or WHITE
+end
+end
+for i, nm in ipairs(tabNames) do
+local b = mkBtn(tabsBar, nm, UN(1 / 3, -4, 1, 0), UN((i - 1) / 3, 2, 0, 0), GRAY, WHITE, 13)
+tabBtns[i] = b
+local pg = IN("Frame")
+pg.Size = UDim2.fromScale(1, 1)
+pg.BackgroundTransparency = 1
+pg.Visible = false
+pg.Parent = host
+tabPages[i] = pg
+b.MouseButton1Click:Connect(function() showTab(i) end)
+end
+local nowPlaying = mkText(songsPage, "ماكو شي شغّال", UN(1, 0, 0, 18), UO(0, 186), 12, CR(210, 210, 210))
+local bar = IN("TextButton")
+bar.Text = ""
+bar.AutoButtonColor = false
+bar.Position = UO(0, 210)
+bar.Size = UN(1, 0, 0, 8)
+bar.BackgroundColor3 = CR(45, 45, 45)
+bar.BorderSizePixel = 0
+bar.Parent = songsPage
+corner(bar, 4)
+local fill = IN("Frame")
+fill.Size = UDim2.fromScale(0, 1)
+fill.BackgroundColor3 = WHITE
+fill.BorderSizePixel = 0
+fill.Parent = bar
+corner(fill, 4)
+local timeL = mkText(songsPage, "00:00", UN(0.5, 0, 0, 14), UO(0, 220), 11, CR(170, 170, 170), Enum.TextXAlignment.Left)
+local timeR = mkText(songsPage, "00:00", UN(0.5, 0, 0, 14), UN(0.5, 0, 0, 220), 11, CR(170, 170, 170), Enum.TextXAlignment.Right)
+local function fmt(t)
+t = math.max(0, math.floor(t or 0))
+return string.format("%02d:%02d", math.floor(t / 60), t % 60)
+end
+bar.InputBegan:Connect(function(i)
+if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+if sound.TimeLength > 0 then
+local f = math.clamp((i.Position.X - bar.AbsolutePosition.X) / math.max(bar.AbsoluteSize.X, 1), 0, 1)
+sound.TimePosition = f * sound.TimeLength
+end
+end
+end)
+task.spawn(function()
+while gui.Parent do
+local len = sound.TimeLength
+if len and len > 0 then
+fill.Size = UDim2.fromScale(math.clamp(sound.TimePosition / len, 0, 1), 1)
+else
+fill.Size = UDim2.fromScale(0, 1)
+end
+timeL.Text = fmt(sound.TimePosition)
+timeR.Text = fmt(len)
+task.wait(0.25)
+end
+end)
+local function makeList(parent, topOffset)
+local sf = IN("ScrollingFrame")
+sf.Position = UO(4, topOffset)
+sf.Size = UN(1, -8, 1, -topOffset - 4)
+sf.BackgroundTransparency = 1
+sf.BorderSizePixel = 0
+sf.ScrollBarThickness = 3
+sf.AutomaticCanvasSize = Enum.AutomaticSize.Y
+sf.CanvasSize = UN()
+sf.Parent = parent
+local lo = IN("UIListLayout")
+lo.Padding = UDim.new(0, 4)
+lo.Parent = sf
+return sf
+end
+local libItems = {}
+local playItem
+local function fillList(sf, items, onPick)
+for _, c in ipairs(sf:GetChildren()) do
+if c:IsA("TextButton") then c:Destroy() end
+end
+for i, it in ipairs(items) do
+local b = IN("TextButton")
+b.Size = UN(1, -6, 0, 30)
+b.BackgroundColor3 = CR(22, 22, 22)
+b.Text = "▶  " .. it.name
+b.TextSize = 13
+b.Font = Enum.Font.GothamBold
+b.TextColor3 = WHITE
+b.TextTruncate = Enum.TextTruncate.AtEnd
+b.LayoutOrder = i
+b.Parent = sf
+corner(b, 7)
+local st = IN("UIStroke")
+st.Color = WHITE
+st.Thickness = 1
+st.Transparency = 0.5
+st.Parent = b
+b.MouseButton1Click:Connect(function() onPick(items, i) end)
+end
+end
+local libList = makeList(tabPages[1], 4)
+local function refreshLibrary()
+libItems = {}
+for _, s in ipairs(SONGS) do libItems[#libItems + 1] = {kind = "rbx", id = s[2], name = s[1]} end
+for _, f in ipairs(favs) do libItems[#libItems + 1] = {kind = f.kind or "au", id = f.id, name = f.name, url = f.url} end
+fillList(libList, libItems, function(list, i) task.spawn(playItem, list, i) end)
+end
+local searchBox = IN("TextBox")
+searchBox.Position = UO(4, 4)
+searchBox.Size = UN(1, -62, 0, 28)
+searchBox.BackgroundColor3 = CR(22, 22, 22)
+searchBox.PlaceholderText = "اسم الأغنية..."
+searchBox.PlaceholderColor3 = CR(130, 130, 130)
+searchBox.Text = ""
+searchBox.TextColor3 = WHITE
+searchBox.TextSize = 13
+searchBox.Font = Enum.Font.Gotham
+searchBox.ClearTextOnFocus = false
+searchBox.Parent = tabPages[2]
+corner(searchBox, 7)
+local searchBtn = mkBtn(tabPages[2], "دوّر", UO(50, 28), UN(1, -54, 0, 4), WHITE, BLACK, 13)
+local resList = makeList(tabPages[2], 64)
+local searchStatus = mkText(tabPages[2], "", UN(1, -8, 0, 20), UO(4, 68), 12, CR(170, 170, 170))
+local JAMENDO_ID = ""
+local function doSearch(qq)
+local q = qq or (searchBox.Text:gsub("^%s+", ""):gsub("%s+$", ""))
+if q == "" then return end
+searchStatus.Text = "جاي أدوّر..."
+local items, okAny = {}, false
+local ok, data = pcall(function()
+local url = AUDIUS .. "/tracks/search?query=" .. HttpService:UrlEncode(q) .. "&limit=15&app_name=" .. APP_NAME
+return HttpService:JSONDecode(game:HttpGet(url))
+end)
+if ok and type(data) == "table" and type(data.data) == "table" then
+okAny = true
+for _, t in ipairs(data.data) do
+if t.id and t.title then
+local artist = t.user and t.user.name or ""
+items[#items + 1] = {kind = "au", id = tostring(t.id), name = t.title .. (artist ~= "" and (" - " .. artist) or "")}
+end
+end
+end
+if JAMENDO_ID ~= "" then
+local okJ, dj = pcall(function()
+return HttpService:JSONDecode(game:HttpGet("https://api.jamendo.com/v3.0/tracks/?client_id=" .. JAMENDO_ID .. "&format=json&limit=10&audioformat=mp32&search=" .. HttpService:UrlEncode(q)))
+end)
+if okJ and type(dj) == "table" and type(dj.results) == "table" then
+okAny = true
+for _, r in ipairs(dj.results) do
+if r.audio and r.id then
+items[#items + 1] = {kind = "jm", id = "jm" .. tostring(r.id), url = r.audio, name = tostring(r.name or "?") .. (r.artist_name and (" - " .. r.artist_name) or "")}
+end
+end
+end
+end
+if not okAny then
+searchStatus.Text = "فشل البحث (تأكد من الإنترنت)"
+return
+end
+if #items == 0 then
+searchStatus.Text = "ما لقيت شي"
+fillList(resList, {}, function() end)
+return
+end
+searchStatus.Text = ""
+fillList(resList, items, function(list, i) task.spawn(playItem, list, i) end)
+end
+local quick = IN("ScrollingFrame")
+quick.Position = UO(4, 36)
+quick.Size = UN(1, -8, 0, 24)
+quick.BackgroundTransparency = 1
+quick.BorderSizePixel = 0
+quick.ScrollBarThickness = 0
+quick.AutomaticCanvasSize = Enum.AutomaticSize.X
+quick.CanvasSize = UN()
+quick.ScrollingDirection = Enum.ScrollingDirection.X
+quick.Parent = tabPages[2]
+local ql = IN("UIListLayout")
+ql.FillDirection = Enum.FillDirection.Horizontal
+ql.Padding = UDim.new(0, 4)
+ql.Parent = quick
+for k, g in ipairs({{"حزين", "sad"}, {"راب", "rap"}, {"هادئ", "chill"}, {"عربي", "arabic"}, {"حماس", "energy"}, {"لوفاي", "lofi"}, {"ترند", "trending"}}) do
+local qb = mkBtn(quick, g[1], UO(52, 24), UN(), CR(40, 40, 40), WHITE, 12)
+qb.LayoutOrder = k
+qb.MouseButton1Click:Connect(function()
+searchBox.Text = g[2]
+task.spawn(doSearch, g[2])
+end)
+end
+searchBtn.MouseButton1Click:Connect(function() task.spawn(doSearch) end)
+searchBox.FocusLost:Connect(function(enter) if enter then task.spawn(doSearch) end end)
+local volTitle = mkText(tabPages[3], "مستوى الصوت: 50%", UN(1, 0, 0, 24), UO(0, 24), 14)
+local track = IN("TextButton")
+track.Text = ""
+track.AutoButtonColor = false
+track.Position = UN(0, 14, 0, 70)
+track.Size = UN(1, -28, 0, 12)
+track.BackgroundColor3 = CR(45, 45, 45)
+track.BorderSizePixel = 0
+track.Parent = tabPages[3]
+corner(track, 6)
+local vfill = IN("Frame")
+vfill.Size = UDim2.fromScale(0.5, 1)
+vfill.BackgroundColor3 = WHITE
+vfill.BorderSizePixel = 0
+vfill.Parent = track
+corner(vfill, 6)
+local function setVol(f)
+f = math.clamp(f, 0, 1)
+sound.Volume = f * 2
+vfill.Size = UDim2.fromScale(f, 1)
+volTitle.Text = "مستوى الصوت: " .. math.floor(f * 100 + 0.5) .. "%"
+end
+setVol(0.5)
+do
+local dragging = false
+local function upd(x) setVol((x - track.AbsolutePosition.X) / math.max(track.AbsoluteSize.X, 1)) end
+track.InputBegan:Connect(function(i)
+if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+dragging = true
+upd(i.Position.X)
+i.Changed:Connect(function()
+if i.UserInputState == Enum.UserInputState.End then dragging = false end
+end)
+end
+end)
+UserInputService.InputChanged:Connect(function(i)
+if dragging and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then
+upd(i.Position.X)
+end
+end)
+end
+local ctl = IN("Frame")
+ctl.Position = UO(0, 238)
+ctl.Size = UN(1, 0, 0, 34)
+ctl.BackgroundTransparency = 1
+ctl.Parent = songsPage
+local function cBtn(i, text, bg, fg)
+return mkBtn(ctl, text, UN(1 / 6, -4, 1, 0), UN((i - 1) / 6, 2, 0, 0), bg, fg, 13)
+end
+local bPrev = cBtn(1, "|<")
+local bBack = cBtn(2, "-10")
+local bPlay = cBtn(3, "▶", WHITE, BLACK)
+local bFwd = cBtn(4, "+10")
+local bNext = cBtn(5, ">|")
+local bFav = cBtn(6, "★")
+local function updateFavBtn()
+local f = current and current.kind ~= "rbx" and isFav(current.id)
+bFav.TextColor3 = f and CR(255, 215, 0) or WHITE
+end
+playItem = function(list, i)
+local it = list[i]
+if not it then return end
+queue, qi, current = list, i, it
+playToken = playToken + 1
+local tok = playToken
+pcall(function() sound:Stop() end)
+nowPlaying.Text = "جاي أحمّل: " .. it.name
+updateFavBtn()
+if it.kind == "rbx" then
+sound.SoundId = "rbxassetid://" .. it.id
+else
+if not (writefile and gca and isfile) then
+nowPlaying.Text = "المنفذ ما يدعم تشغيل أغاني الإنترنت"
+return
+end
+local fname = "mc_trk_" .. it.id .. ".mp3"
+if not exists(fname) then
+local ok, dataB = pcall(function()
+return game:HttpGet(it.url or (AUDIUS .. "/tracks/" .. it.id .. "/stream?app_name=" .. APP_NAME))
+end)
+if tok ~= playToken then return end
+if not ok or type(dataB) ~= "string" or #dataB < 3000 then
+nowPlaying.Text = "فشل تحميل الأغنية"
+return
+end
+pcall(writefile, fname, dataB)
+end
+local okA, asset = pcall(gca, fname)
+if not okA or not asset then
+nowPlaying.Text = "فشل تشغيل الأغنية"
+return
+end
+sound.SoundId = asset
+end
+if tok ~= playToken then return end
+sound:Play()
+bPlay.Text = "II"
+local t = os.clock()
+while os.clock() - t < 10 and tok == playToken and not sound.IsLoaded do task.wait(0.1) end
+if tok ~= playToken then return end
+if sound.IsLoaded then
+nowPlaying.Text = "يشتغل: " .. it.name
+else
+nowPlaying.Text = "ما انحملت الأغنية: " .. it.name
+end
+end
+bPlay.MouseButton1Click:Connect(function()
+if not current then return end
+if sound.IsPlaying then
+sound:Pause()
+bPlay.Text = "▶"
+else
+sound:Resume()
+if not sound.IsPlaying then sound:Play() end
+bPlay.Text = "II"
+end
+end)
+bBack.MouseButton1Click:Connect(function()
+sound.TimePosition = math.max(0, sound.TimePosition - 10)
+end)
+bFwd.MouseButton1Click:Connect(function()
+if sound.TimeLength > 0 then sound.TimePosition = math.min(sound.TimeLength - 0.5, sound.TimePosition + 10) end
+end)
+bNext.MouseButton1Click:Connect(function()
+if #queue > 0 then task.spawn(playItem, queue, qi % #queue + 1) end
+end)
+bPrev.MouseButton1Click:Connect(function()
+if #queue > 0 then task.spawn(playItem, queue, (qi - 2) % #queue + 1) end
+end)
+bFav.MouseButton1Click:Connect(function()
+if not current or current.kind == "rbx" then
+nowPlaying.Text = "المفضلة لأغاني دوّر بس"
+return
+end
+if isFav(current.id) then
+for k, f in ipairs(favs) do
+if f.id == current.id then table.remove(favs, k) break end
+end
+else
+favs[#favs + 1] = {id = current.id, name = current.name, kind = current.kind, url = current.url}
+end
+saveFavs()
+updateFavBtn()
+refreshLibrary()
+end)
+sound.Ended:Connect(function()
+if #queue > 0 then task.spawn(playItem, queue, qi % #queue + 1) end
+end)
+refreshLibrary()
+showTab(1)
+closeBtn.MouseButton1Click:Connect(function()
+for uidT in pairs(rankTags) do removeTag(uidT) end
+pcall(function() local hd = LP.Character and LP.Character:FindFirstChild("Head") local rt = hd and hd:FindFirstChild("MethamRank") if rt then rt:Destroy() end end)
+if useFB then
+local wasFB = useFB
+useFB = false
+task.spawn(function() fbCall("DELETE", SRV .. "/presence/" .. LP.UserId) end)
+end
+pcall(function() sound:Stop() sound:Destroy() end)
+for _, c in ipairs(conns) do pcall(function() c:Disconnect() end) end
+gui:Destroy()
+end)
+main.Visible = true
+TweenService:Create(loading, TweenInfo.new(0.5), {BackgroundTransparency = 1}):Play()
+skipBtn.Visible = false
+task.wait(0.55)
+loading:Destroy()
