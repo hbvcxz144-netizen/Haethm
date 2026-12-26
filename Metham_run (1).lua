@@ -509,58 +509,9 @@ task.wait(0.3)
 end
 end)
 end
-local EYE_URL = "https://raw.githubusercontent.com/hbvcxz144-netizen/Haethm/main/Metham_eye_pack.txt"
-local EYE_N = 76
-task.spawn(function()
-local function ef(i) return string.format("eye_%03d.jpg", i) end
-if not (writefile and isfile and gca) then return end
-if not exists(ef(EYE_N)) then
-local okd, txt = pcall(function() return game:HttpGet(EYE_URL) end)
-if not (okd and type(txt) == "string" and #txt > 500) then return end
-for line in txt:gmatch("[^\r\n]+") do
-local name, b = line:match("^([%w_%.]+)|([%w%+/=]+)$")
-if name then pcall(writefile, name, b64decode(b)) end
-end
-end
-if not exists(ef(EYE_N)) then return end
-local ea = {}
-for i = 1, EYE_N do
-local ok, a = pcall(gca, ef(i))
-if not ok then return end
-ea[i] = a
-end
-local spots = {{0.527, 0.152, 62, 1}, {0.668, 0.12, 72, 20}, {0.828, 0.478, 132, 40}, {0.363, 0.778, 66, 60}}
-local labs = {}
-for k, sp in ipairs(spots) do
-local l = IN("ImageLabel")
-l.Name = "Sharingan"
-l.AnchorPoint = Vector2.new(0.5, 0.5)
-l.Position = UDim2.fromScale(sp[1], sp[2])
-l.Size = UO(sp[3], sp[3])
-l.BackgroundColor3 = CR(0, 0, 0)
-l.BorderSizePixel = 0
-l.Image = ea[sp[4]]
-l.ScaleType = Enum.ScaleType.Crop
-l.ZIndex = 0
-l.Parent = eyes
-corner(l, sp[3] / 2)
-local st = IN("UIStroke")
-st.Color = WHITE
-st.Thickness = 2
-st.Parent = l
-labs[k] = {l, sp[4]}
-end
-pcall(function() game:GetService("ContentProvider"):PreloadAsync(ea) end)
-while main.Parent do
-if main.Visible and eyes.Visible then
-for _, e in ipairs(labs) do
-e[2] = e[2] % EYE_N + 1
-e[1].Image = ea[e[2]]
-end
-end
-task.wait(0.1)
-end
-end)
+makeEye(0.30, 0.62, 118)
+makeEye(0.70, 0.62, 118)
+makeEye(0.50, 0.30, 76)
 local info = IN("Frame")
 info.Size = UN(1, 0, 0, 26)
 info.BackgroundColor3 = CR(20, 20, 20)
@@ -612,8 +563,105 @@ sendBtn.TextColor3 = BLACK
 sendBtn.Parent = chatPage
 corner(sendBtn, 8)
 animate(sendBtn, SEQ_BW, 150)
-local function addMsg(name, text, mine)
-local l = IN("TextLabel")
+local card = IN("Frame")
+card.Name = "PlayerCard"
+card.AnchorPoint = Vector2.new(0.5, 0.5)
+card.Position = UN(0.5, 0, 0.5, 0)
+card.Size = UO(250, 250)
+card.BackgroundColor3 = CR(10, 10, 10)
+card.Visible = false
+card.ZIndex = 60
+card.Parent = main
+corner(card, 14)
+local cst = IN("UIStroke")
+cst.Color = WHITE
+cst.Thickness = 2
+cst.Parent = card
+local cAv = IN("ImageLabel")
+cAv.Size = UO(84, 84)
+cAv.Position = UN(0.5, -42, 0, 12)
+cAv.BackgroundColor3 = CR(30, 30, 30)
+cAv.ZIndex = 61
+cAv.Parent = card
+corner(cAv, 42)
+local cName = label(card, "", 16, WHITE, true)
+cName.Position = UO(10, 100)
+cName.Size = UN(1, -20, 0, 22)
+cName.ZIndex = 61
+local cUser = label(card, "", 12, CR(170, 170, 170), false)
+cUser.Position = UO(10, 122)
+cUser.Size = UN(1, -20, 0, 18)
+cUser.ZIndex = 61
+local cInfo = label(card, "", 12, CR(200, 200, 200), false)
+cInfo.Position = UO(10, 142)
+cInfo.Size = UN(1, -20, 0, 16)
+cInfo.ZIndex = 61
+local cUid, cUname = nil, nil
+local function cBtn(text, y, bg, fg)
+local b = IN("TextButton")
+b.Position = UO(14, y)
+b.Size = UN(1, -28, 0, 30)
+b.BackgroundColor3 = bg
+b.Text = text
+b.TextSize = 14
+b.Font = Enum.Font.GothamBold
+b.TextColor3 = fg
+b.ZIndex = 61
+b.Parent = card
+corner(b, 8)
+return b
+end
+local cCopy = cBtn("نسخ الاسم", 164, WHITE, BLACK)
+local cPm = cBtn("رسالة خاص", 198, CR(45, 45, 45), WHITE)
+local cClose = IN("TextButton")
+cClose.Position = UN(1, -30, 0, 4)
+cClose.Size = UO(26, 26)
+cClose.BackgroundTransparency = 1
+cClose.Text = "X"
+cClose.TextSize = 16
+cClose.Font = Enum.Font.GothamBold
+cClose.TextColor3 = WHITE
+cClose.ZIndex = 62
+cClose.Parent = card
+cClose.MouseButton1Click:Connect(function() card.Visible = false end)
+cCopy.MouseButton1Click:Connect(function()
+local nm = cUname or cName.Text
+local cb = setclipboard or toclipboard or set_clipboard
+if cb then
+pcall(cb, nm)
+cInfo.Text = "تم نسخ الاسم"
+else
+cInfo.Text = "المنفذ ما يدعم النسخ: " .. nm
+end
+end)
+cPm.MouseButton1Click:Connect(function()
+local nm = cUname or cName.Text
+card.Visible = false
+input.Text = "/w " .. nm .. " "
+pcall(function() input:CaptureFocus() end)
+end)
+local function openCard(uid)
+uid = tonumber(uid)
+if not uid then return end
+cUid, cUname = uid, nil
+local plr = Players:GetPlayerByUserId(uid)
+cName.Text = plr and plr.DisplayName or "..."
+cUser.Text = ""
+cInfo.Text = ""
+cAv.Image = ""
+card.Visible = true
+task.spawn(function()
+local okn, un = pcall(function() return Players:GetNameFromUserIdAsync(uid) end)
+if cUid ~= uid then return end
+if okn then cUname = un cUser.Text = "@" .. un end
+if not plr then cName.Text = okn and un or "؟" end
+local okt, img = pcall(function() return Players:GetUserThumbnailAsync(uid, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size150x150) end)
+if okt and cUid == uid then cAv.Image = img end
+end)
+end
+local function addMsg(name, text, mine, uid)
+local l = IN("TextButton")
+l.AutoButtonColor = false
 l.Name = "Msg"
 l.BackgroundTransparency = 1
 l.Size = UN(1, 0, 0, 0)
@@ -628,6 +676,7 @@ local nameColor = mine and "#ffffff" or "#aaaaaa"
 local safe = text:gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;")
 l.Text = string.format('<font color="%s"><b>%s</b></font>: %s', nameColor, name, safe)
 l.Parent = msgs
+if uid then l.MouseButton1Click:Connect(function() openCard(uid) end) end
 task.defer(function() msgs.CanvasPosition = Vector2.new(0, 1e6) end)
 end
 local function clearMsgs()
@@ -635,6 +684,12 @@ for _, c in ipairs(msgs:GetChildren()) do
 if c.Name == "Msg" then c:Destroy() end
 end
 end
+task.spawn(function()
+while gui.Parent do
+task.wait(300)
+if gui.Parent then addMsg("النظام", "لا تنسون متابعة المطور على تيك توك h_lony 🥰❤️", false) end
+end
+end)
 local STK_COUNT = 0
 local function stkFile(i) return string.format("mst_%03d.png", i) end
 local function stkReady()
@@ -653,7 +708,7 @@ if not g then return nil end
 local ok, a = pcall(g, stkFile(i))
 return ok and a or nil
 end
-local function addStickerMsg(name, idx, mine)
+local function addStickerMsg(name, idx, mine, uid)
 local f = IN("Frame")
 f.Name = "Msg"
 f.BackgroundTransparency = 1
@@ -662,6 +717,15 @@ local nm = label(f, name, 13, mine and WHITE or CR(170, 170, 170), true)
 nm.Position = UO(80, 0)
 nm.Size = UN(1, -84, 1, 0)
 nm.TextXAlignment = Enum.TextXAlignment.Left
+if uid then
+local nb = IN("TextButton")
+nb.BackgroundTransparency = 1
+nb.Text = ""
+nb.Position = nm.Position
+nb.Size = nm.Size
+nb.Parent = f
+nb.MouseButton1Click:Connect(function() openCard(uid) end)
+end
 local img = IN("ImageLabel")
 img.Size = UO(72, 72)
 img.Position = UO(2, 3)
@@ -921,13 +985,13 @@ local sid = m.m:match("^S:(%d+)$")
 if sid then
 local idx = tonumber(sid)
 if stkReady() then
-addStickerMsg(nameOf(m.n, m.u), idx, false)
+addStickerMsg(nameOf(m.n, m.u), idx, false, m.u)
 showBubble("", plr, idx)
 else
-addMsg(nameOf(m.n, m.u), "[ملصق]", false)
+addMsg(nameOf(m.n, m.u), "[ملصق]", false, m.u)
 end
 else
-addMsg((m.to and "[خاص] " or "") .. nameOf(m.n, m.u), m.m, false)
+addMsg((m.to and "[خاص] " or "") .. nameOf(m.n, m.u), m.m, false, m.u)
 if not m.to then showBubble(m.m, plr) end
 end
 end
@@ -1024,9 +1088,9 @@ text = bd
 end
 if transportSend(text, tp and tp.UserId or nil) then
 if tp then
-addMsg("[خاص ← " .. tp.DisplayName .. "] " .. nameOf(LP.DisplayName, LP.UserId), text, true)
+addMsg("[خاص ← " .. tp.DisplayName .. "] " .. nameOf(LP.DisplayName, LP.UserId), text, true, tp.UserId)
 else
-addMsg(nameOf(LP.DisplayName, LP.UserId), text, true)
+addMsg(nameOf(LP.DisplayName, LP.UserId), text, true, LP.UserId)
 showBubble(text)
 end
 input.Text = ""
@@ -1212,7 +1276,7 @@ return
 end
 local ok = fbCall("POST", SRV .. "/chat", {u = LP.UserId, n = LP.DisplayName, m = "S:" .. string.format("%03d", i), t = os.time()})
 if ok then
-addStickerMsg(nameOf(LP.DisplayName, LP.UserId), i, true)
+addStickerMsg(nameOf(LP.DisplayName, LP.UserId), i, true, LP.UserId)
 showBubble("", nil, i)
 else
 addMsg("النظام", "فشل إرسال الملصق.", true)
