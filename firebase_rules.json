@@ -1,0 +1,14 @@
+{
+  "rules": {
+    ".read": true,
+    "mc": {
+      "cmd": { ".write": false, "$uid": { ".write": "!newData.exists()" } },
+      "bans": { ".write": false },
+      "announce": { ".write": false },
+      "ranks": { ".write": false },
+      "dragon": { ".write": false },
+      "roar": { ".write": false },
+      "$k": { ".write": "$k.beginsWith('s')" }
+    }
+  }
+}
